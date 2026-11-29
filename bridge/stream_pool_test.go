@@ -189,3 +189,46 @@ func TestPoolTTLFromSeconds(t *testing.T) {
 		t.Fatalf("PoolTTL=120 应返回 120s，实际 %v", d)
 	}
 }
+
+// /metrics 依赖 PoolStats：命中一次后计数必须对得上，否则观测就是假的。
+func TestPoolStatsReportsCounters(t *testing.T) {
+	oldSize, oldLow, oldTTL := PoolSize, PoolLow, PoolTTL
+	PoolSize, PoolLow, PoolTTL = 2, 0, 300
+	defer func() { PoolSize, PoolLow, PoolTTL = oldSize, oldLow, oldTTL }()
+
+	muxServer, muxClient := newMuxPairForBridge(t)
+	keepAcceptForBridge(muxClient, 8)
+
+	b := NewTunnel(0, "tcp", false, &sync.Map{}, 60)
+	cl := &Client{tunnel: muxServer, Version: "test"}
+	cl.startPoolLocked()
+	if cl.pool == nil {
+		t.Fatal("PoolSize=2 时应建出流池")
+	}
+	defer cl.pool.Close()
+	b.Client.Store(3, cl)
+
+	waitForBridge(t, 5*time.Second, "池被填满到 2", func() bool { return cl.pool.Idle() == 2 })
+
+	if _, ok := cl.pool.Lease(); !ok {
+		t.Fatal("池已满时 Lease 应该命中")
+	}
+
+	stats := b.PoolStats()
+	if len(stats) != 1 {
+		t.Fatalf("PoolStats 返回 %d 条，期望 1", len(stats))
+	}
+	st := stats[0]
+	if st.ClientId != 3 {
+		t.Fatalf("ClientId = %d，期望 3", st.ClientId)
+	}
+	if st.Hits != 1 || st.Misses != 0 {
+		t.Fatalf("Hits=%d Misses=%d，期望 1/0", st.Hits, st.Misses)
+	}
+	if st.Size != 2 {
+		t.Fatalf("Size = %d，期望 2", st.Size)
+	}
+	if st.Idle > 2 {
+		t.Fatalf("Idle = %d，不应超过 Size", st.Idle)
+	}
+}

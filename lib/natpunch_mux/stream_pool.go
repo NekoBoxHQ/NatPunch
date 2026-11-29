@@ -23,7 +23,7 @@ import (
 //   - idle 流超过 ttl 未使用要回收：中间设备可能已经悄悄掐断了半开连接，
 //     留着它只会让命中变成「写进去没反应」。
 const (
-	poolFillBatch      = 8                // 单次补池最多建几条
+	poolFillBatchMax   = 32               // 单次补池最多建几条（缺多少补多少，最多这么多）
 	poolFillTimeout    = 10 * time.Second // 一批 ack 的等待上限
 	poolFillBackoffMin = 2 * time.Second  // 补池失败后的初始退避
 	poolFillBackoffMax = 30 * time.Second // 退避上限
@@ -255,9 +255,11 @@ func (p *StreamPool) fillLoop() {
 			}
 		}
 
+		// 缺多少补多少（上限 poolFillBatchMax）：并发高时池会被一次打空，
+		// 固定每批 8 条会让补池追不上消耗，表现为「命中率低、P95 变差」。
 		n := deficit
-		if n > poolFillBatch {
-			n = poolFillBatch
+		if n > poolFillBatchMax {
+			n = poolFillBatchMax
 		}
 		conns, err := p.mux.NewConnBatch(n, poolFillTimeout)
 		if err != nil {

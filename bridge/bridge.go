@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/NekoBoxHQ/NatPunch/lib/natpunch_mux"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -80,6 +81,52 @@ func poolTTL() time.Duration {
 		return 0
 	}
 	return time.Duration(PoolTTL) * time.Second
+}
+
+// PoolStat 是单个客户端流池的只读快照，供 /metrics 使用。
+type PoolStat struct {
+	ClientId int
+	Idle     int
+	Size     int
+	Hits     uint64
+	Misses   uint64
+	Fills    uint64
+	FillErrs uint64
+	Expired  uint64
+}
+
+// PoolStats 汇总所有在线客户端的流池计数。
+//
+// 存在的意义：池化的效果（命中率、补池失败）在连接层看不出来，
+// 没有计数器就只能靠延迟分簇猜。这里只读，不改任何状态。
+func (s *Bridge) PoolStats() []PoolStat {
+	var out []PoolStat
+	s.Client.Range(func(k, v interface{}) bool {
+		cl, ok := v.(*Client)
+		if !ok {
+			return true
+		}
+		cl.mu.Lock()
+		p := cl.pool
+		cl.mu.Unlock()
+		if p == nil {
+			return true
+		}
+		id, _ := k.(int)
+		out = append(out, PoolStat{
+			ClientId: id,
+			Idle:     p.Idle(),
+			Size:     p.Size(),
+			Hits:     p.Hits(),
+			Misses:   p.Misses(),
+			Fills:    p.Fills(),
+			FillErrs: p.FillErrs(),
+			Expired:  p.Expired(),
+		})
+		return true
+	})
+	sort.Slice(out, func(i, j int) bool { return out[i].ClientId < out[j].ClientId })
+	return out
 }
 
 func (c *Client) GetVersion() string {

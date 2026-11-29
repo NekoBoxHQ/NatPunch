@@ -41,8 +41,8 @@
 
 | 配置项 | 默认 | 说明 |
 |---|---|---|
-| `stream_pool_size` | `8` | 每个客户端预建的 idle mux 流数量。公网连接到来时直接取一条已就绪的流，省掉「下发建流 → 等 ack」这一次公网往返；`0` = 关闭池化（回到旧行为） |
-| `stream_pool_low` | `3` | 低水位：池内少于该值时主动补池；`0` = 按 `size/3` 自动计算 |
+| `stream_pool_size` | `16` | 每个客户端预建的 idle mux 流数量。公网连接到来时直接取一条已就绪的流，省掉「下发建流 → 等 ack」这一次公网往返；`0` = 关闭池化（回到旧行为） |
+| `stream_pool_low` | `0` | 低水位：池内少于该值时主动补池；`0` = 按 `size/3` 自动计算 |
 | `stream_pool_ttl` | `300` | idle 流存活秒数，超时回收（防止中间设备已掐断的半开连接留在池里） |
 
 > 池化只在服务端生效，**客户端无需升级**：客户端 Accept 之后本来就会阻塞在 `GetLinkInfo` 等 link，
@@ -50,6 +50,12 @@
 >
 > 开启后每个客户端会多占 `stream_pool_size` 条流的资源（每条在客户端侧对应一个等待中的 goroutine）。
 > 客户端数量多、内存紧张时可以调小；出问题把 `stream_pool_size` 设为 `0` 即可立即回退，无需降级二进制。
+>
+> **并发高时要调大**：实测 20 并发下 `size=8` 命中率只有 48%~68%、P95 甚至比关闭池化更差；
+> `size=32` 时命中率 91%、P95 从 88ms 降到 55ms。经验值：`size ≥ 2 × 该客户端同时被访问的连接数`。
+>
+> 观测：`GET /metrics`（仅本机/内网可访问）输出 `natpunch_pool_hit_total`、
+> `natpunch_pool_miss_total`、`natpunch_pool_fill_errors_total`、`natpunch_pool_idle` 等指标。
 
 ### 流量与日志
 

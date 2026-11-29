@@ -31,6 +31,8 @@ func Init() {
 			beego.NSAutoRouter(&controllers.TerminalController{}),
 			beego.NSRouter("/terminal/getcmds", &controllers.TerminalController{}, "get:GetCmds"),
 			beego.NSRouter("/terminal/savecmds", &controllers.TerminalController{}, "post:SaveCmds"),
+			// 流池计数（Prometheus 文本，仅本机/内网可访问）
+			beego.NSRouter("/metrics", &controllers.MetricsController{}, "get:Get"),
 		)
 		beego.AddNamespace(ns)
 	} else {
