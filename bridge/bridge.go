@@ -33,9 +33,23 @@ var ServerTlsEnable bool = false
 // 显式 off 可以保留明文口（老客户端 / 内网自签场景）。
 var RequireTLS bool = false
 
+// 流池参数，由 cmd/natpunch 从 stream_pool_size / stream_pool_low / stream_pool_ttl 注入。
+//
+// 池化的目的只有一个：省掉「下发建流 → 等对端 ack」这一整个公网往返。
+// 客户端不需要任何改动 —— 它 Accept 之后本来就会阻塞在 GetLinkInfo 等 link，
+// 所以提前建好、先不写 link 的流天然就是一个池位（见 docs/stream-pool.md）。
+//
+// PoolSize <= 0 表示关闭池化，完全回到旧行为。
+var (
+	PoolSize int
+	PoolLow  int
+	PoolTTL  int
+)
+
 type Client struct {
 	mu        sync.Mutex // 保护 signal/tunnel/Version 等字段的并发读写
 	tunnel    *natpunch_mux.Mux
+	pool      *natpunch_mux.StreamPool // 绑定当前 tunnel；tunnel 换了就重建
 	signal    *conn.Conn
 	Version   string
 	retryTime atomic.Int32 // it will be add 1 when ping not ok until to 3 will close the client
@@ -47,6 +61,25 @@ func NewClient(t *natpunch_mux.Mux, s *conn.Conn, vs string) *Client {
 		tunnel:  t,
 		Version: vs,
 	}
+}
+
+// startPoolLocked 为当前 tunnel 建一个新池并启动。调用方必须持有 c.mu。
+//
+// 每次 CHAN 重连都要调用：旧的池绑定的是已经关闭的旧 mux，必须换成新的，
+// 否则池里那些流全部落在死连接上（Lease 命中后写 link 必然失败）。
+func (c *Client) startPoolLocked() {
+	c.pool = natpunch_mux.NewStreamPool(c.tunnel, PoolSize, PoolLow, poolTTL())
+	if c.pool != nil {
+		c.pool.Start()
+	}
+}
+
+// poolTTL 把配置里的秒数换成 Duration；<=0 交给 NewStreamPool 用默认值。
+func poolTTL() time.Duration {
+	if PoolTTL <= 0 {
+		return 0
+	}
+	return time.Duration(PoolTTL) * time.Second
 }
 
 func (c *Client) GetVersion() string {
@@ -407,9 +440,15 @@ func (s *Bridge) DelClient(id int) {
 		cl.mu.Lock()
 		signalToClose := cl.signal
 		cl.signal = nil
+		poolToClose := cl.pool
+		cl.pool = nil
 		cl.mu.Unlock()
 		if signalToClose != nil {
 			signalToClose.Close()
+		}
+		// 池里的流也是连接，客户端被删除时一并释放，不能留着占 fd
+		if poolToClose != nil {
+			poolToClose.Close()
 		}
 		s.Client.Delete(id)
 		if file.GetDb().IsPubClient(id) {
@@ -458,15 +497,21 @@ func (s *Bridge) typeDeal(typeVal string, c *conn.Conn, id int, vs string) {
 		logs.Info("clientId %d connection succeeded, address:%s ", id, c.Conn.RemoteAddr())
 	case common.WORK_CHAN:
 		muxConn := natpunch_mux.NewMux(c.Conn, s.tunnelType, s.disconnectTime)
-		if v, ok := s.Client.LoadOrStore(id, NewClient(muxConn, nil, vs)); ok {
-			cl := v.(*Client)
-			cl.mu.Lock()
-			oldTunnel := cl.tunnel
-			cl.tunnel = muxConn
-			cl.mu.Unlock()
-			if oldTunnel != nil {
-				oldTunnel.Close()
-			}
+		v, existed := s.Client.LoadOrStore(id, NewClient(muxConn, nil, vs))
+		cl := v.(*Client)
+		cl.mu.Lock()
+		oldTunnel := cl.tunnel
+		oldPool := cl.pool
+		cl.tunnel = muxConn
+		// 池必须跟着新 mux 重建：旧池里的流全在已关闭的旧连接上
+		cl.startPoolLocked()
+		cl.mu.Unlock()
+		// 先关旧池再关旧 mux：反过来的话补池协程会往已关闭的 mux 里建流
+		if oldPool != nil {
+			oldPool.Close()
+		}
+		if existed && oldTunnel != nil && oldTunnel != muxConn {
+			oldTunnel.Close()
 		}
 	case common.WORK_CONFIG:
 		client, err := file.GetDb().GetClient(id)
@@ -516,16 +561,31 @@ func (s *Bridge) SendLinkInfo(clientId int, link *conn.Link, t *file.Tunnel) (ta
 			}
 		}
 		var tunnel *natpunch_mux.Mux
+		var pool *natpunch_mux.StreamPool
 		cl := v.(*Client)
 		cl.mu.Lock()
 		tunnel = cl.tunnel
+		pool = cl.pool
 		cl.mu.Unlock()
 		if tunnel == nil {
 			err = errors.New("the client connect error")
 			return
 		}
-		if target, err = tunnel.NewConn(); err != nil {
-			return
+		// 流池优先：池里是「已经 ack、对端正阻塞等 link」的流，
+		// 直接拿来就省掉「下发建流 → 等 ack」这一整个公网往返。
+		// Lease 是非阻塞的：池空立刻返回 false，退回原来的 NewConn 路径，
+		// 所以最坏情况下的延迟不会比现在更差。
+		//
+		// 注意：命中之后这条流就离开池了，**不归还**；补池由 StreamPool 自己负责。
+		if pool != nil {
+			if pooled, ok := pool.Lease(); ok {
+				target = pooled
+			}
+		}
+		if target == nil {
+			if target, err = tunnel.NewConn(); err != nil {
+				return
+			}
 		}
 		if err = sendLinkInfo(target, link); err != nil {
 			logs.Info("new connect error ,the target %s refuse to connect", link.Host)

@@ -1,6 +1,8 @@
 # 流池设计（Stream Pool）
 
-> 状态：**设计稿，尚未实现**。本文档只描述方案，代码改动另起提交。
+> 状态：**已实现（第 ①②③ 步），待真机压测（第 ④ 步）**。
+> 代码：`lib/natpunch_mux/mux_batch.go`（批量建流）、`lib/natpunch_mux/stream_pool.go`（池）、
+> `bridge/bridge.go`（接入）、`cmd/natpunch/natpunch.go`（配置注入）。
 > 目标：消除「公网新连接 → 服务端下发 link → 客户端建流」这一个公网 RTT。
 > 参考实现：NodePass 的「逆向双端池」（`NodePassProject/nodepass`，BSD-3-Clause）。
 

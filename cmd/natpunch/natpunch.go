@@ -93,6 +93,13 @@ func main() {
 		natpunch_mux.WriteQueueMax = v
 	}
 
+	// 流池：默认每个客户端预建 8 条 idle 流，省掉「建流 → 等 ack」那一次公网往返。
+	// stream_pool_size=0 表示关闭池化，完全回到旧行为（回滚开关）。
+	// 配置缺失时必须继续默认启用 —— 新增字段缺失不算“用户主动关闭”。
+	bridge.PoolSize = beego.AppConfig.DefaultInt("stream_pool_size", 8)
+	bridge.PoolLow = beego.AppConfig.DefaultInt("stream_pool_low", 3)
+	bridge.PoolTTL = beego.AppConfig.DefaultInt("stream_pool_ttl", 300)
+
 	// 桥接是否启用 TLS。面板的「TLS 一键命令」也用这个值判断要不要下发证书指纹
 	// （web/controllers/base.go 的 useTls），漏掉这行会让 TLS 桥接静默失效。
 	bridge.ServerTlsEnable = beego.AppConfig.DefaultBool("tls_enable", false)
