@@ -42,7 +42,7 @@ func TestStreamPoolFillsAndRefills(t *testing.T) {
 	muxA, muxB := newMuxPair(t)
 	keepAccept(muxB, 64)
 
-	p := NewStreamPool(muxA, 4, 2, time.Hour)
+	p := NewStreamPool(muxA, 4, time.Hour)
 	if p == nil {
 		t.Fatal("NewStreamPool 返回 nil")
 	}
@@ -66,7 +66,7 @@ func TestStreamPoolFillsAndRefills(t *testing.T) {
 
 func TestStreamPoolLeaseMissWhenEmpty(t *testing.T) {
 	muxA, _ := newMuxPair(t)
-	p := NewStreamPool(muxA, 2, 1, time.Hour)
+	p := NewStreamPool(muxA, 2, time.Hour)
 	// 刻意不 Start：池永远是空的
 
 	if _, ok := p.Lease(); ok {
@@ -88,7 +88,7 @@ func TestStreamPoolExpiresIdleStreams(t *testing.T) {
 	muxA, muxB := newMuxPair(t)
 	keepAccept(muxB, 64)
 
-	p := NewStreamPool(muxA, 2, 1, 50*time.Millisecond)
+	p := NewStreamPool(muxA, 2, 50*time.Millisecond)
 	p.Start()
 	defer p.Close()
 
@@ -100,7 +100,7 @@ func TestStreamPoolCloseReleasesEverything(t *testing.T) {
 	muxA, muxB := newMuxPair(t)
 	keepAccept(muxB, 64)
 
-	p := NewStreamPool(muxA, 3, 1, time.Hour)
+	p := NewStreamPool(muxA, 3, time.Hour)
 	p.Start()
 	waitFor(t, 5*time.Second, "池被填满到 3", func() bool { return p.Idle() == 3 })
 
@@ -116,10 +116,10 @@ func TestStreamPoolCloseReleasesEverything(t *testing.T) {
 
 func TestNewStreamPoolDisabled(t *testing.T) {
 	muxA, _ := newMuxPair(t)
-	if p := NewStreamPool(muxA, 0, 0, time.Hour); p != nil {
+	if p := NewStreamPool(muxA, 0, time.Hour); p != nil {
 		t.Fatal("size=0 应返回 nil")
 	}
-	if p := NewStreamPool(nil, 8, 3, time.Hour); p != nil {
+	if p := NewStreamPool(nil, 8, time.Hour); p != nil {
 		t.Fatal("mux 为 nil 应返回 nil")
 	}
 
@@ -132,5 +132,23 @@ func TestNewStreamPoolDisabled(t *testing.T) {
 	p.Start()
 	if p.Idle() != 0 || p.Size() != 0 || p.HitRatio() != 0 {
 		t.Fatal("nil 池的观测方法应返回零值")
+	}
+}
+
+func TestPoolFillFailures(t *testing.T) {
+	cases := []struct {
+		n, got int
+		want   uint64
+	}{
+		{8, 8, 0},
+		{8, 6, 2},
+		{8, 0, 8},
+		{0, 0, 0},
+		{3, 5, 0},
+	}
+	for _, c := range cases {
+		if got := poolFillFailures(c.n, c.got); got != c.want {
+			t.Fatalf("n=%d got=%d: 期望 %d，实际 %d", c.n, c.got, c.want, got)
+		}
 	}
 }

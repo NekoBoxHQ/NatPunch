@@ -34,7 +34,7 @@ var ServerTlsEnable bool = false
 // 显式 off 可以保留明文口（老客户端 / 内网自签场景）。
 var RequireTLS bool = false
 
-// 流池参数，由 cmd/natpunch 从 stream_pool_size / stream_pool_low / stream_pool_ttl 注入。
+// 流池参数，由 cmd/natpunch 从 stream_pool_size / stream_pool_ttl 注入。
 //
 // 池化的目的只有一个：省掉「下发建流 → 等对端 ack」这一整个公网往返。
 // 客户端不需要任何改动 —— 它 Accept 之后本来就会阻塞在 GetLinkInfo 等 link，
@@ -43,7 +43,6 @@ var RequireTLS bool = false
 // PoolSize <= 0 表示关闭池化，完全回到旧行为。
 var (
 	PoolSize int
-	PoolLow  int
 	PoolTTL  int
 )
 
@@ -69,7 +68,7 @@ func NewClient(t *natpunch_mux.Mux, s *conn.Conn, vs string) *Client {
 // 每次 CHAN 重连都要调用：旧的池绑定的是已经关闭的旧 mux，必须换成新的，
 // 否则池里那些流全部落在死连接上（Lease 命中后写 link 必然失败）。
 func (c *Client) startPoolLocked() {
-	c.pool = natpunch_mux.NewStreamPool(c.tunnel, PoolSize, PoolLow, poolTTL())
+	c.pool = natpunch_mux.NewStreamPool(c.tunnel, PoolSize, poolTTL())
 	if c.pool != nil {
 		c.pool.Start()
 	}

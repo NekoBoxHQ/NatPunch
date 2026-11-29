@@ -60,9 +60,9 @@ func waitForBridge(t *testing.T, timeout time.Duration, what string, cond func()
 // 配了 stream_pool_size 后，SendLinkInfo 必须优先从池里取流：
 // 命中数 +1、这条流离开池、客户端侧能收到 link 字节。
 func TestSendLinkInfoPrefersPool(t *testing.T) {
-	oldSize, oldLow, oldTTL := PoolSize, PoolLow, PoolTTL
-	PoolSize, PoolLow, PoolTTL = 2, 1, 300
-	defer func() { PoolSize, PoolLow, PoolTTL = oldSize, oldLow, oldTTL }()
+	oldSize, oldTTL := PoolSize, PoolTTL
+	PoolSize, PoolTTL = 2, 300
+	defer func() { PoolSize, PoolTTL = oldSize, oldTTL }()
 
 	muxServer, muxClient := newMuxPairForBridge(t)
 	accepted := keepAcceptForBridge(muxClient, 8)
@@ -152,9 +152,9 @@ func TestSendLinkInfoWithoutPool(t *testing.T) {
 
 // DelClient 必须把池一起释放，否则客户端被删除后池里的流会一直占着 fd。
 func TestDelClientClosesPool(t *testing.T) {
-	oldSize, oldLow, oldTTL := PoolSize, PoolLow, PoolTTL
-	PoolSize, PoolLow, PoolTTL = 2, 1, 300
-	defer func() { PoolSize, PoolLow, PoolTTL = oldSize, oldLow, oldTTL }()
+	oldSize, oldTTL := PoolSize, PoolTTL
+	PoolSize, PoolTTL = 2, 300
+	defer func() { PoolSize, PoolTTL = oldSize, oldTTL }()
 
 	muxServer, muxClient := newMuxPairForBridge(t)
 	keepAcceptForBridge(muxClient, 8)
@@ -192,9 +192,9 @@ func TestPoolTTLFromSeconds(t *testing.T) {
 
 // /metrics 依赖 PoolStats：命中一次后计数必须对得上，否则观测就是假的。
 func TestPoolStatsReportsCounters(t *testing.T) {
-	oldSize, oldLow, oldTTL := PoolSize, PoolLow, PoolTTL
-	PoolSize, PoolLow, PoolTTL = 2, 0, 300
-	defer func() { PoolSize, PoolLow, PoolTTL = oldSize, oldLow, oldTTL }()
+	oldSize, oldTTL := PoolSize, PoolTTL
+	PoolSize, PoolTTL = 2, 300
+	defer func() { PoolSize, PoolTTL = oldSize, oldTTL }()
 
 	muxServer, muxClient := newMuxPairForBridge(t)
 	keepAcceptForBridge(muxClient, 8)

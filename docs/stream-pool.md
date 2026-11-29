@@ -122,7 +122,6 @@ type StreamPool struct {
 	mux   *Mux
 	idle  chan pooledConn   // 有界，容量 = size
 	size  int
-	low   int
 	ttl   time.Duration
 
 	refillCh chan struct{}  // 非阻塞唤醒 filler
@@ -132,7 +131,7 @@ type StreamPool struct {
 	hit, miss, fill, expire atomic.Uint64
 }
 
-func NewStreamPool(mux *Mux, size, low int, ttl time.Duration) *StreamPool // size<=0 → nil
+func NewStreamPool(mux *Mux, size int, ttl time.Duration) *StreamPool // size<=0 → nil
 func (p *StreamPool) Start()
 func (p *StreamPool) Lease() (net.Conn, bool)   // 非阻塞：取到即 hit
 func (p *StreamPool) Close()                     // 停 filler → 关所有 idle → 等 wg
@@ -217,7 +216,7 @@ if v, ok := s.Client.Load(clientId); ok {
 
 ```go
 muxConn := natpunch_mux.NewMux(c.Conn, ...)
-pool := natpunch_mux.NewStreamPool(muxConn, PoolSize, PoolLow, PoolTTL)
+pool := natpunch_mux.NewStreamPool(muxConn, PoolSize, PoolTTL)
 if pool != nil { pool.Start() }
 // 存进 Client；替换 oldTunnel 时：
 old.pool.Close()      // 先停池，再关 mux，避免 filler 往已关的 mux 写
@@ -238,19 +237,17 @@ oldTunnel.Close()
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `stream_pool_size` | `8` | 每客户端预建流数；`0` = 关闭池化，完全回到旧行为 |
-| `stream_pool_low` | `3` | 低水位：池内少于它时主动补 |
+| `stream_pool_size` | `16` | 每客户端预建流数；`0` = 关闭池化，完全回到旧行为 |
 | `stream_pool_ttl` | `300` | idle 流存活秒数，超时回收 |
 
 注入位置照 `mux_write_queue_max` 的写法（`cmd/natpunch/natpunch.go:92`）：
 
 ```go
-bridge.PoolSize = beego.AppConfig.DefaultInt("stream_pool_size", 8)
-bridge.PoolLow  = beego.AppConfig.DefaultInt("stream_pool_low", 3)
+bridge.PoolSize = beego.AppConfig.DefaultInt("stream_pool_size", 16)
 bridge.PoolTTL  = beego.AppConfig.DefaultInt("stream_pool_ttl", 300)
 ```
 
-按 AGENTS.md 第 5 条：**配置缺失不能让功能静默停用**，所以默认 8（启用），而不是 0。
+按 AGENTS.md 第 5 条：**配置缺失不能让功能静默停用**，所以默认 16（启用），而不是 0。
 
 ---
 

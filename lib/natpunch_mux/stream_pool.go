@@ -42,7 +42,6 @@ type pooledConn struct {
 type StreamPool struct {
 	mux  *Mux
 	size int
-	low  int
 	ttl  time.Duration
 
 	idle chan pooledConn
@@ -60,15 +59,9 @@ type StreamPool struct {
 }
 
 // NewStreamPool 创建流池。size <= 0 或 mux 为空时返回 nil，调用方据此走旧路径。
-func NewStreamPool(mux *Mux, size, low int, ttl time.Duration) *StreamPool {
+func NewStreamPool(mux *Mux, size int, ttl time.Duration) *StreamPool {
 	if mux == nil || size <= 0 {
 		return nil
-	}
-	if low <= 0 || low > size {
-		low = (size + 2) / 3
-		if low < 1 {
-			low = 1
-		}
 	}
 	if ttl <= 0 {
 		ttl = 300 * time.Second
@@ -76,7 +69,6 @@ func NewStreamPool(mux *Mux, size, low int, ttl time.Duration) *StreamPool {
 	return &StreamPool{
 		mux:  mux,
 		size: size,
-		low:  low,
 		ttl:  ttl,
 		idle: make(chan pooledConn, size),
 		wake: make(chan struct{}, 1),
@@ -163,13 +155,6 @@ func (p *StreamPool) Size() int {
 		return 0
 	}
 	return p.size
-}
-
-func (p *StreamPool) Low() int {
-	if p == nil {
-		return 0
-	}
-	return p.low
 }
 
 func (p *StreamPool) Hits() uint64 {
@@ -261,13 +246,18 @@ func (p *StreamPool) fillLoop() {
 		if n > poolFillBatchMax {
 			n = poolFillBatchMax
 		}
+		if n > MaxBatchSize {
+			// NewConnBatch 内部会把 n 截断到 MaxBatchSize，截断后 n 与实际条数不符，
+			// 会多记失败，所以这里先对齐
+			n = MaxBatchSize
+		}
 		conns, err := p.mux.NewConnBatch(n, poolFillTimeout)
 		if err != nil {
 			if errors.Is(err, ErrMuxClosed) {
 				// mux 没了，补池没有意义；等 Close 或由上层重建池
 				return
 			}
-			p.fillErr.Add(1)
+			p.fillErr.Add(poolFillFailures(n, 0))
 			switch {
 			case backoff == 0:
 				backoff = poolFillBackoffMin
@@ -280,8 +270,18 @@ func (p *StreamPool) fillLoop() {
 			continue
 		}
 		backoff = 0
+		p.fillErr.Add(poolFillFailures(n, len(conns)))
 		p.stash(conns)
 	}
+}
+
+// poolFillFailures 返回这批补池里真正失败的条数。
+// 整批失败传 got=0；部分成功传实际拿到的条数。
+func poolFillFailures(n, got int) uint64 {
+	if n > got {
+		return uint64(n - got)
+	}
+	return 0
 }
 
 // stash 把新建的流放进池；池已满或已关闭时关掉多余的流。
@@ -350,7 +350,7 @@ func (p *StreamPool) reapOnce() {
 			_ = pc.conn.Close()
 		}
 	}
-	if len(keep) < p.low {
-		p.wakeUp()
-	}
+	// 无条件唤醒补池：reap 只是回收过期的，池子缺多少由 fillLoop 自己算 deficit。
+	// 原来只在剩余低于 low 时才补，部分过期时池会一直停在 size 以下，直到下一条真实连接才补。
+	p.wakeUp()
 }

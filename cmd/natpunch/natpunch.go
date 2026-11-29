@@ -99,7 +99,6 @@ func main() {
 	// 并发高的场景（多条隧道同时被访问）建议调大：实测 20 并发下 size=8 命中率只有
 	// 48%~68%、P95 比不开还差，size=32 时命中率 91%、P95 从 88ms 降到 55ms。
 	bridge.PoolSize = beego.AppConfig.DefaultInt("stream_pool_size", 16)
-	bridge.PoolLow = beego.AppConfig.DefaultInt("stream_pool_low", 0) // 0 = 按 size/3 自动
 	bridge.PoolTTL = beego.AppConfig.DefaultInt("stream_pool_ttl", 300)
 
 	// 桥接是否启用 TLS。面板的「TLS 一键命令」也用这个值判断要不要下发证书指纹
