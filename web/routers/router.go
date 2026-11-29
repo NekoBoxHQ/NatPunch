@@ -47,5 +47,7 @@ func Init() {
 		beego.AutoRouter(&controllers.TerminalController{})
 		beego.Router("/terminal/getcmds", &controllers.TerminalController{}, "get:GetCmds")
 		beego.Router("/terminal/savecmds", &controllers.TerminalController{}, "post:SaveCmds")
+		// 流池计数（Prometheus 文本，仅本机/内网可访问）
+		beego.Router("/metrics", &controllers.MetricsController{}, "get:Get")
 	}
 }
