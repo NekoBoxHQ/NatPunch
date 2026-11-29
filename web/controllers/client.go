@@ -72,6 +72,8 @@ func (s *ClientController) List() {
 	cmd["ip"] = common.GetIpByAddr(ip)
 	cmd["bridgeType"] = beego.AppConfig.String("bridge_type")
 	cmd["bridgePort"] = server.Bridge.TunnelPort
+	// 「隧道」按钮配色用：有隧道的客户端高亮成「在线」同色
+	cmd["tunnelCounts"] = server.TunnelCountByClient()
 	s.AjaxTable(list, cnt, cnt, cmd)
 }
 

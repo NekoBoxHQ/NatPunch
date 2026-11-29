@@ -59,6 +59,17 @@
         border-color: #000000 !important;
         background-color: rgba(255,255,255,0.18) !important;
     }
+    /* 「隧道」按钮：该客户端名下有隧道时，用与「在线」完全相同的绿（#22C55E）——
+       扫一眼列表就知道哪些客户端还没配隧道。没有隧道的保持上面的深色。
+       必须写在这条 .np-btn-dark 之后：两者特异性相同，靠顺序覆盖 !important。 */
+    #page-wrapper .np-btn-online,
+    #page-wrapper .np-btn-online:hover,
+    #page-wrapper .np-btn-online:focus,
+    #page-wrapper .np-btn-online:active {
+        color: #ffffff !important;
+        border-color: #22C55E !important;
+        background-color: #22C55E !important;
+    }
     .np-badge-box {
         display: inline-block;
         cursor: default;
