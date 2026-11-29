@@ -43,6 +43,7 @@
 |---|---|---|
 | `stream_pool_size` | `16` | 每个客户端预建的 idle mux 流数量。公网连接到来时直接取一条已就绪的流，省掉「下发建流 → 等 ack」这一次公网往返；`0` = 关闭池化（回到旧行为） |
 | `stream_pool_ttl` | `300` | idle 流存活秒数，超时回收（防止中间设备已掐断的半开连接留在池里） |
+| `metrics_enable` | `false` | 是否开放 `GET /metrics`（流池计数器，Prometheus 文本）。**默认关闭**；开启后仍只允许回源地址为本机/内网，公网一律 403 |
 
 > 池化只在服务端生效，**客户端无需升级**：客户端 Accept 之后本来就会阻塞在 `GetLinkInfo` 等 link，
 > 提前建好、暂不写 link 的流本身就是现成的池位。设计见 [stream-pool.md](stream-pool.md)。
@@ -53,8 +54,9 @@
 > **并发高时要调大**：实测 20 并发下 `size=8` 命中率只有 48%~68%、P95 甚至比关闭池化更差；
 > `size=32` 时命中率 91%、P95 从 88ms 降到 55ms。经验值：`size ≥ 2 × 该客户端同时被访问的连接数`。
 >
-> 观测：`GET /metrics`（仅本机/内网可访问）输出 `natpunch_pool_hit_total`、
-> `natpunch_pool_miss_total`、`natpunch_pool_fill_errors_total`、`natpunch_pool_idle` 等指标。
+> 观测：`GET /metrics` 需要先在 conf 里显式 `metrics_enable=true`（默认关，未开启时返回 404），
+> 输出 `natpunch_pool_hit_total`、`natpunch_pool_miss_total`、`natpunch_pool_fill_errors_total`、
+> `natpunch_pool_idle` 等指标；来源不是本机/内网时返回 403。
 
 ### 流量与日志
 

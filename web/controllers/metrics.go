@@ -21,6 +21,12 @@ type MetricsController struct {
 }
 
 func (c *MetricsController) Get() {
+	// 默认关闭：这是运维内部接口，不该默认对外。
+	if !beego.AppConfig.DefaultBool("metrics_enable", false) {
+		c.Ctx.ResponseWriter.WriteHeader(404)
+		_, _ = c.Ctx.ResponseWriter.Write([]byte("not found\n"))
+		return
+	}
 	if !isInternalAddr(c.Ctx.Request.RemoteAddr) {
 		c.Ctx.ResponseWriter.WriteHeader(403)
 		_, _ = c.Ctx.ResponseWriter.Write([]byte("forbidden\n"))
