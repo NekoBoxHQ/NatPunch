@@ -11,6 +11,13 @@
   哪天改成 `proxy_pass http://127.0.0.1:8080` 或加一层同机 nginx，就会静默变成公网可读。
   现在默认返回 404，开启后仍保留第二道来源校验（公网一律 403）。
   **升级后需要在 conf 里加 `metrics_enable=true` 才能继续看池计数。**
+- **服务端发布包不再包含运行时数据文件。** 之前 `cp -r conf` 会把 0 字节的
+  `clients.json` / `tasks.json` / `hosts.json` / `global.json` 打进包，整包解压到
+  `/opt/natpunch` 会清空线上客户端与隧道（已真实发生一次：5 台客户端变 1 台）。
+  现在只带 `conf/natpunch.conf` 与 `conf/multi_account.conf`，并在出包时校验这四个文件
+  不得出现，出现即构建失败。
+  > 注意：`conf/natpunch.conf` 仍是模板，整包解压依然会覆盖线上配置——
+  > “升级只取 `./natpunch`”这条纪律继续保留，本次只是堵掉“整包解压会清空数据”这个不可逆的坑。
 
 ## v2026.12.02
 

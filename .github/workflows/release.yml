@@ -148,12 +148,22 @@ jobs:
             go build -ldflags "-s -w -extldflags -static -X github.com/NekoBoxHQ/NatPunch/lib/version.VERSION=$TAG" \
               -o out/natpunch ./cmd/natpunch/natpunch.go
             BIN="$(pwd)/out/natpunch"
-            mkdir -p pkg
+            # 只带模板与静态资源。运行时数据（clients/tasks/hosts/global）**绝不进包**：
+            # 一旦有人把整包解压到 /opt/natpunch，空文件会直接清空线上客户端与隧道
+            # （2026-11-29 真发生过：5 台客户端变 1 台）。下面还有出包校验兜底。
+            mkdir -p pkg/conf
             cp out/natpunch pkg/natpunch
-            cp -r conf pkg/conf
+            cp conf/natpunch.conf pkg/conf/natpunch.conf
+            cp conf/multi_account.conf pkg/conf/multi_account.conf
             cp -r web pkg/web
             cd pkg
             tar -czf ../linux_${{ matrix.goarch }}_server.tar.gz .
+            # 出包校验：运行时数据一律不得进包
+            for f in ./conf/clients.json ./conf/tasks.json ./conf/hosts.json ./conf/global.json; do
+              if tar -tzf ../linux_${{ matrix.goarch }}_server.tar.gz | grep -qx "$f"; then
+                echo "::error 发布包内含运行时数据 $f，禁止发布"; exit 1
+              fi
+            done
           else
             go build -ldflags "-s -w -extldflags -static -X github.com/NekoBoxHQ/NatPunch/lib/version.VERSION=$TAG" \
               -o out/natpunch-client ./cmd/natpunch-client/main.go
