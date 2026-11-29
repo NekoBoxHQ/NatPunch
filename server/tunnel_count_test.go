@@ -1,7 +1,9 @@
 package server
 
 import (
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/NekoBoxHQ/NatPunch/lib/file"
 )
@@ -52,4 +54,46 @@ func TestTunnelCountByClientEmpty(t *testing.T) {
 	if len(counts) != 0 {
 		t.Fatalf("空库时计数表应为空，实际 %v", counts)
 	}
+}
+
+// 面板「编辑隧道」会持 t.Lock() 改写 t.Client；这里必须与写侧并发跑，
+// 否则 -race 抓不到「读 Tunnel.Client 不加锁」这个回归。
+func TestTunnelCountByClientConcurrentEdit(t *testing.T) {
+	tk := &file.Tunnel{Id: 1}
+	tk.Client = &file.Client{Id: 7}
+	file.GetDb().JsonDb.Tasks.Store(tk.Id, tk)
+	defer file.GetDb().JsonDb.Tasks.Delete(tk.Id)
+
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(2)
+	// 写侧：模拟面板编辑归属
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				tk.Lock()
+				tk.Client = &file.Client{Id: 7}
+				tk.Unlock()
+			}
+		}
+	}()
+	// 读侧：列表接口
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				TunnelCountByClient()
+			}
+		}
+	}()
+	time.Sleep(80 * time.Millisecond)
+	close(stop)
+	wg.Wait()
 }

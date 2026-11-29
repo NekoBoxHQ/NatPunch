@@ -504,10 +504,21 @@ func TunnelCountByClient() map[int]int {
 	counts := make(map[int]int)
 	file.GetDb().JsonDb.Tasks.Range(func(_, value interface{}) bool {
 		t, ok := value.(*file.Tunnel)
-		if !ok || t.Client == nil {
+		if !ok {
 			return true
 		}
-		counts[t.Client.Id]++
+		// t.Client 会被面板「编辑隧道」改写（web/controllers/index.go 持 t.Lock() 赋值），
+		// 这里有义务加读锁，否则与写侧构成数据竞争（-race 会报）。
+		t.RLock()
+		cl := t.Client
+		t.RUnlock()
+		if cl == nil {
+			return true
+		}
+		cl.RLock()
+		id := cl.Id
+		cl.RUnlock()
+		counts[id]++
 		return true
 	})
 	return counts
