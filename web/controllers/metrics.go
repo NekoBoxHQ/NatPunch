@@ -53,7 +53,7 @@ func (c *MetricsController) Get() {
 	for _, st := range server.Bridge.PoolStats() {
 		fmt.Fprintf(&b, "natpunch_pool_fill_total{client=\"%d\"} %d\n", st.ClientId, st.Fills)
 	}
-	b.WriteString("# HELP natpunch_pool_fill_errors_total 补池失败的次数（含建流超时、对端拒绝）\n")
+	b.WriteString("# HELP natpunch_pool_fill_errors_total 补池失败的流条数（含建流超时、对端拒绝）\n")
 	b.WriteString("# TYPE natpunch_pool_fill_errors_total counter\n")
 	for _, st := range server.Bridge.PoolStats() {
 		fmt.Fprintf(&b, "natpunch_pool_fill_errors_total{client=\"%d\"} %d\n", st.ClientId, st.FillErrs)
