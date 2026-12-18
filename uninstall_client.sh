@@ -19,10 +19,10 @@ NP_MINISIGN_PUBKEY="${MINISIGN_PUBKEY:-RWSD+MAfp/ZTI1gapgfvPeC1nkjQ3p52KovZQfxPj
 # 必须内嵌于本脚本：若改用「同渠道下载的 SHA256SUMS」去校验校验器，在镜像被控时
 # 攻击者可同时替换 包 / SHA256SUMS / 校验器 三者，构成循环信任，等于没有校验。
 # 与 install.sh / install_server.sh 保持同一组值（release.yml 会逐个脚本比对）。
-MSC_SHA256_amd64="2ca78ffa3bb53ab7cd28a513ef62b5f5c0b0b6d94b39e38c48d5e251caff4201"
-MSC_SHA256_arm64="ced9587bab599201bff202e55cb2d959e5a84b5b585f25208c81d6feb6d01b40"
-MSC_SHA256_arm="1274b0e9b23772fb0bf7684f6b315cf256ec60c308073f0d40d26c6d28b65d69"
-MSC_SHA256_mipsle="c333e2fb1f962818b9e7edce8febfa84838c459a7089d6bfd4e5e9f300b89ef3"
+MSC_SHA256_amd64="af2e44e450de7677616a8ffae14e2729d5afa1653c2051ac235bb41d89e2cecf"
+MSC_SHA256_arm64="a13f8e2688bb6ae85e782b3ef6d45d34f992bccb625e9faf51dfd9409c9a8015"
+MSC_SHA256_arm="d62abf8d1c2e64c8af12421145d8eb4e7e17ddf7e6bae6d080b8a17d5beff9c1"
+MSC_SHA256_mipsle="3f34e79bf373c24f4c054446032cd25d5169abf4e42549003c3804fa35983378"
 ACTION="${1:-uninstall}"
 CLIENT_BIN_1="/usr/bin/natpunch-client"
 CLIENT_BIN_2="/usr/local/bin/natpunch-client"

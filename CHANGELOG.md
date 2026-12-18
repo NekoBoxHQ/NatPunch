@@ -18,7 +18,8 @@
 - **依赖与工具链：`golang.org/x/net` 0.59.0 → 0.64.0，CI Go 1.26.11 → 1.26.12。**
   发布前 `govulncheck` 报了 6 个标准库漏洞（GO-2026-7037 / 7038 / 7039 / 7049 / 7051 / 7052，
   修在 Go 1.27.5 / 1.26.12）以及 `golang.org/x/net` 的 7051 / 7052（修在 v0.64.0）；
-  同时把 x/crypto / x/sys / x/text / x/sync 带到对应版本。
+  同时把 x/crypto / x/sys / x/text / x/sync 带到对应版本。换 Go 版本会改变
+  `minisign-check` 的构建产物哈希，三个安装脚本里的 `MSC_SHA256_*` 信任锚已同步更新。
 
 ## v2026.12.03
 
