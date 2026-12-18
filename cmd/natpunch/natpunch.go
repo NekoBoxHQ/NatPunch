@@ -99,7 +99,10 @@ func main() {
 	// 并发高的场景（多条隧道同时被访问）建议调大：实测 20 并发下 size=8 命中率只有
 	// 48%~68%、P95 比不开还差，size=32 时命中率 91%、P95 从 88ms 降到 55ms。
 	bridge.PoolSize = beego.AppConfig.DefaultInt("stream_pool_size", 16)
-	bridge.PoolTTL = beego.AppConfig.DefaultInt("stream_pool_ttl", 300)
+	// 1800s（原 300s）：半个月实测空闲客户端每 5.5 分钟被 TTL 整批回收再重建
+	// （~880 条/时，其中 95% 从未被使用）。mux 自己 5s 心跳保活，idle 流只是同一条
+	// mux 里的逻辑流，300s 的 TTL 过于保守。调大后 churn 降 6 倍，收益不变。
+	bridge.PoolTTL = beego.AppConfig.DefaultInt("stream_pool_ttl", 1800)
 
 	// 桥接是否启用 TLS。面板的「TLS 一键命令」也用这个值判断要不要下发证书指纹
 	// （web/controllers/base.go 的 useTls），漏掉这行会让 TLS 桥接静默失效。

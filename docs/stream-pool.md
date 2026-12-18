@@ -238,13 +238,13 @@ oldTunnel.Close()
 | 键 | 默认 | 说明 |
 |---|---|---|
 | `stream_pool_size` | `16` | 每客户端预建流数；`0` = 关闭池化，完全回到旧行为 |
-| `stream_pool_ttl` | `300` | idle 流存活秒数，超时回收 |
+| `stream_pool_ttl` | `1800` | idle 流存活秒数，超时回收 |
 
 注入位置照 `mux_write_queue_max` 的写法（`cmd/natpunch/natpunch.go:92`）：
 
 ```go
 bridge.PoolSize = beego.AppConfig.DefaultInt("stream_pool_size", 16)
-bridge.PoolTTL  = beego.AppConfig.DefaultInt("stream_pool_ttl", 300)
+bridge.PoolTTL  = beego.AppConfig.DefaultInt("stream_pool_ttl", 1800)
 ```
 
 按 AGENTS.md 第 5 条：**配置缺失不能让功能静默停用**，所以默认 16（启用），而不是 0。
@@ -287,7 +287,7 @@ bridge.PoolTTL  = beego.AppConfig.DefaultInt("stream_pool_ttl", 300)
 
 | 风险 | 对策 |
 |---|---|
-| 半开流被 NAT / 防火墙回收 | TTL 300s + mux 已有 5s 心跳保活；写入失败走 miss 退化 |
+| 半开流被 NAT / 防火墙回收 | TTL 1800s + mux 已有 5s 心跳保活；写入失败走 miss 退化 |
 | 批量预开打满 writeQueue | 每批 ≤8，总量 ≤32；补池串行 + 失败退避 |
 | 客户端 goroutine 增长 | 每条 idle 流复用既有 Accept 路径（1 goroutine + 缓冲），size 可调；8 条约 64KB |
 | 池被瞬时并发打空 | `Lease` 非阻塞，miss 直接走老路径，不排队等池 |
