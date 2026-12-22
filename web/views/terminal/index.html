@@ -63,6 +63,8 @@
 
         <!-- 快捷命令：桌面端是右侧栏，窄屏是浮层（见 CSS）；初始 display:none 由 JS 打开，避免闪一下 -->
         <aside class="tp-cmds" id="cmd_panel" style="display:none;">
+            <!-- 手机/竖屏：快捷命令是底部抽屉，拖这个把手上下调整高度（桌面隐藏） -->
+            <div class="tp-cmds-grip" id="cmd_grip" title="上下拖动调整高度" aria-label="上下拖动调整高度"></div>
             <div class="tp-cmds-head">
                 <span class="tp-cmds-title" langtag="word-term-cmd"></span>
                 <span class="tp-cmds-count" id="cmd_count"></span>
@@ -444,6 +446,9 @@ html, body { overflow: hidden !important; }
     background: var(--tp-panel);
     border-left: 1px solid var(--tp-line);
 }
+/* 底部抽屉的拖动把手：桌面端隐藏，手机/竖屏才显示 */
+.tp-cmds-grip { display: none; }
+
 .tp-cmds-head {
     flex: 0 0 30px;
     display: flex;
@@ -663,6 +668,72 @@ html, body { overflow: hidden !important; }
         text-overflow: ellipsis;
     }
     .tp-cmds-add { padding: 5px 4px; font-size: 11px; }
+}
+
+/* ---------- 手机 / 竖屏：快捷命令改成底部抽屉 ----------
+   原来是盖在终端右侧的浮层（25vw），把输出遮掉一条。
+   现在改成终端区底部的一块：和终端同在 .tp-main 的纵向 flex 里，
+   占据自己的高度，终端在上面重新 fit（行数变少但不被遮），
+   抽屉顶端的把手可以上下拖动改变高度。 */
+@media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
+    .tp-main { flex-direction: column; }
+    .tp-term-wrap { flex: 1 1 auto; min-height: 100px; }
+    .tp-cmds {
+        position: relative;
+        top: auto;
+        right: auto;
+        bottom: auto;
+        left: auto;
+        flex: 0 0 auto;
+        width: auto;
+        max-width: none;
+        height: 220px;            /* 拖动后的实际高度由 JS 内联样式覆盖 */
+        max-height: 72%;
+        z-index: 20;              /* 低于主机名单浮层（30），展开主机列表时不会被抽屉压住 */
+        border-left: none;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.35);
+    }
+    .tp-cmds-grip {
+        display: flex;
+        flex: 0 0 20px;
+        align-items: center;
+        justify-content: center;
+        cursor: ns-resize;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        background: rgba(255, 255, 255, 0.03);
+        border-bottom: 1px solid var(--tp-line);
+    }
+    .tp-cmds-grip::before {
+        content: "";
+        width: 44px;
+        height: 4px;
+        border-radius: 2px;
+        background: #3a4553;
+    }
+    .tp-cmds-grip:active::before { background: var(--tp-accent); }
+    /* 抽屉是全宽的：恢复编辑/删除按钮与单行显示（之前 25vw 栏位放不下才隐藏） */
+    .cmd-row .cmd-edit, .cmd-row .cmd-del { display: inline-block; }
+    .cmd-row .cmd-run {
+        display: block;
+        white-space: nowrap;
+        -webkit-line-clamp: unset;
+        font-size: 12px;
+        line-height: 1.3;
+        padding: 7px 6px;
+    }
+    /* 竖屏手机：顶栏主机名限宽 + 单行省略，不把顶栏撑开 */
+    .tp-bar-l { flex: 1 1 auto; }
+    .tp-chip { max-width: 30vw; flex: 0 1 auto; }
+    .tp-chip-name { min-width: 0; max-width: 5.5em; flex: 0 1 auto; }
+    .tp-status { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (orientation: portrait) and (max-width: 480px) {
+    .tp-chip { max-width: 26vw; }
+    .tp-chip-name { max-width: 4em; }
+    .tp-title { display: none; }   /* 竖屏「终端」标题让位给主机名，避免顶栏换行/溢出 */
 }
 </style>
 
@@ -924,7 +995,7 @@ html, body { overflow: hidden !important; }
     $(document).on('click', '.cmd-run', function () {
         var c = cmdAt(idxOf(this));
         if (c) { sendLine(c.cmd); }
-        if (window.matchMedia && window.matchMedia('(max-width: 768px)').matches) { togglePanel(false); }
+        if (drawerMode()) { togglePanel(false); }   // 手机/竖屏：点完命令收起抽屉，终端恢复全高
     });
 
     // 弹窗添加/编辑：用**下标**记「正在编辑哪一条」，不用 cmd 文本
@@ -1006,7 +1077,7 @@ html, body { overflow: hidden !important; }
     });
 
     // ---------- 面板开合 ----------
-    // 桌面：右侧栏（挤终端宽度）；窄屏：浮层（盖住终端）。两者语义不同，
+    // 桌面：右侧栏（挤终端宽度）；手机/竖屏：底部抽屉（占自己的高度，不盖终端）。
     // 但都走同一个按钮；按钮在展开时点亮主题色，看得出来当前是开着的。
     function narrow() {
         return !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
@@ -1016,8 +1087,60 @@ html, body { overflow: hidden !important; }
         var want = (typeof force === 'boolean') ? force : !panelOpen();
         $('#cmd_panel').toggle(want);
         $('#batch_btn').toggleClass('on', want);
+        restoreCmdsHeight();
         sendResize();
     }
+
+    // 手机 / 竖屏：快捷命令是底部抽屉（不盖住终端），顶端的把手可以上下拖动改高度。
+    // 高度存 localStorage；桌面端仍是右侧固定宽度的侧栏，不设内联高度。
+    var CMDS_H_KEY = 'np_term_cmds_h';
+    function drawerMode() {
+        if (!window.matchMedia) { return false; }
+        return window.matchMedia('(max-width: 768px)').matches
+            || window.matchMedia('(orientation: portrait) and (max-width: 1024px)').matches;
+    }
+    function cmdsMaxH() {
+        var mainH = $('.tp-main').height() || 300;
+        return Math.max(120, Math.round(mainH * 0.72));
+    }
+    function restoreCmdsHeight() {
+        var $p = $('#cmd_panel');
+        if (!drawerMode()) { $p.css('height', ''); return; }
+        var saved = 0;
+        try { saved = parseInt(localStorage.getItem(CMDS_H_KEY) || '0', 10) || 0; } catch (err) {}
+        if (saved > 0) {
+            $p.css('height', Math.max(64, Math.min(cmdsMaxH(), saved)) + 'px');
+        }
+    }
+    (function () {
+        var grip = document.getElementById('cmd_grip');
+        if (!grip) { return; }
+        var dragging = false, startY = 0, startH = 0;
+        grip.addEventListener('pointerdown', function (e) {
+            if (!drawerMode()) { return; }
+            dragging = true;
+            startY = e.clientY;
+            startH = $('#cmd_panel').outerHeight() || 220;
+            try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+            e.preventDefault();
+        });
+        grip.addEventListener('pointermove', function (e) {
+            if (!dragging) { return; }
+            var h = startH + (startY - e.clientY);   // 向上拖 = 抽屉变高
+            h = Math.max(64, Math.min(cmdsMaxH(), h));
+            $('#cmd_panel').css('height', h + 'px');
+            sendResize();
+        });
+        function stop(e) {
+            if (!dragging) { return; }
+            dragging = false;
+            try { grip.releasePointerCapture(e.pointerId); } catch (err) {}
+            try { localStorage.setItem(CMDS_H_KEY, String(Math.round($('#cmd_panel').outerHeight() || 0))); } catch (err) {}
+            sendResize();
+        }
+        grip.addEventListener('pointerup', stop);
+        grip.addEventListener('pointercancel', stop);
+    })();
 
     // 终端高度 = 视口高度 - 本页顶栏/输入条占位，随窗口与旋屏重算。
     // 不用 100vh 硬顶着：面板里的导航栏在窄屏会变高，硬算会露一截背景。
@@ -1035,6 +1158,7 @@ html, body { overflow: hidden !important; }
         var h = wide ? (window.innerHeight - top * 2) : (window.innerHeight - top);
         if (h < 260) { h = 260; }
         $('#tp').css('height', h + 'px');
+        restoreCmdsHeight();   // 抽屉高度随窗口/旋屏重新夹紧
         sendResize();
     }
 
