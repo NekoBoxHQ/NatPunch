@@ -498,8 +498,9 @@ func GetClientList(start, length int, search, sortField, order string, clientId 
 
 // TunnelCountByClient 统计每个客户端名下有多少条隧道（含已停用的）。
 //
-// 面板客户端列表用它决定「隧道」按钮的配色：有隧道的客户端按「在线」同色显示，
-// 没有的保持默认深色。只读遍历，不改任何状态。
+// 面板客户端列表用它决定「隧道」按钮的配色：客户端在线且有隧道时才按「在线」同色
+// 显示（在线状态由前端从同一份列表响应的 IsConnect 读取）；没有隧道或已离线的保持
+// 默认深色。只读遍历，不改任何状态。
 func TunnelCountByClient() map[int]int {
 	counts := make(map[int]int)
 	file.GetDb().JsonDb.Tasks.Range(func(_, value interface{}) bool {

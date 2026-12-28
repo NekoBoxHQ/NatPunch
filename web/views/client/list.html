@@ -90,9 +90,15 @@
             // 行渲染完再上色：tunnelCounts 是随响应一起回来的，formatter 执行时还没拿到
             npMarkTunnelButtons();
         },
-        // 把「每个客户端有几条隧道」存起来，onPostBody 里用
+        // 把「每个客户端有几条隧道、是否在线」存起来，onPostBody 里用
         responseHandler: function (res) {
             window.npTunnelCounts = (res && res.tunnelCounts) || {};
+            var online = {};
+            var rows = (res && res.rows) || [];
+            for (var i = 0; i < rows.length; i++) {
+                if (rows[i] && rows[i].IsConnect) { online[String(rows[i].Id)] = true; }
+            }
+            window.npClientOnline = online;
             return res;
         },
         detailFormatter: function (index, row, element) {
@@ -351,15 +357,17 @@
         data.setAttribute("data-clipboard-text", data.previousElementSibling.innerHTML)
     }
 
-    // 客户端「隧道」按钮配色：名下有隧道 → 与「在线」同色；没有 → 保持默认深色。
-    // 计数随列表响应一起回来（res.tunnelCounts），但 formatter 早于响应处理，
-    // 所以在 onPostBody 里补一次 class。
+    // 客户端「隧道」按钮配色：只有「该客户端在线 且 名下有隧道」才用与「在线」同色（绿）；
+    // 离线时即使名下有隧道也保持默认深色。之前只看隧道数，客户端离线后按钮还是绿的。
+    // 计数与在线状态都随列表响应一起回来（res.tunnelCounts / res.rows[].IsConnect），
+    // 但 formatter 早于响应处理，所以在 onPostBody 里补一次 class。
     function npMarkTunnelButtons() {
         var counts = window.npTunnelCounts || {};
+        var online = window.npClientOnline || {};
         $('#table').find('[data-np-client-id]').each(function () {
             var el = $(this);
             var id = String(el.attr('data-np-client-id'));
-            el.toggleClass('np-btn-online', (counts[id] || 0) > 0);
+            el.toggleClass('np-btn-online', (counts[id] || 0) > 0 && !!online[id]);
         });
     }
 
