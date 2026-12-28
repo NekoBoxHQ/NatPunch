@@ -2,6 +2,16 @@
 
 本项目为 GPLv3 许可的内网穿透项目，派生关系与上游差异见 NOTICE。
 
+## v2026.12.07
+
+### 修复
+
+- **客户端离线时「隧道」按钮仍然显示绿色。** `npMarkTunnelButtons()` 之前只看
+  `tunnelCounts[id] > 0`（名下有隧道就上绿色 `np-btn-online`），没看该客户端是否在线：
+  离线客户端的「连接」列已经是灰色，但名下的隧道还留在库里，按钮照旧发绿。
+  现在 `responseHandler` 同时从 `res.rows[].IsConnect` 记下在线表 `window.npClientOnline`，
+  上色条件改为 `counts[id] > 0 && online[id]`：**在线且有隧道才绿**，离线回退默认深色。
+
 ## v2026.12.06
 
 ### 新增
