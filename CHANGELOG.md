@@ -2,6 +2,25 @@
 
 本项目为 GPLv3 许可的内网穿透项目，派生关系与上游差异见 NOTICE。
 
+## v2026.12.08
+
+### 新增
+
+- **同域名多隧道 Cookie 隔离（`tunnel_cookie_isolation`，默认 `false`）。**
+  同一域名不同端口访问多个 `tcp+udp` 且 `Https=true` 的隧道时，浏览器 Cookie 不按端口隔离
+  （RFC 6265）：在 A 登录后切到 B 再切回 A，B 写的同名会话 Cookie 已把 A 的覆盖，只能重新登录。
+  开启后服务端在 TLS 终止后做 Cookie 命名空间隔离：响应 `Set-Cookie` 的 Cookie 名加
+  `npiso<端口>_` 前缀，请求 `Cookie` 只保留本隧道前缀、去掉前缀再转发给内网（其它前缀/无前缀的丢弃）。
+  地址、端口、证书都不变，也不需要子域名。
+- 只按 HTTP/1.1 解析（keep-alive 多请求、chunked、HEAD、1xx、100-continue、101 Upgrade 后透传）；
+  首包嗅探不是 HTTP 的流量原样透传。客户端启用了 IP 白名单的隧道不走此路径（回退原转发）。
+  流量照旧计入客户端/隧道流量。
+
+### 升级注意
+
+- 打开 `tunnel_cookie_isolation=true` 后，浏览器里原来无前缀的旧会话 Cookie 会被丢弃，
+  各个站点需要重新登录一次；之后再切换不再互相顶掉。
+
 ## v2026.12.07
 
 ### 修复
