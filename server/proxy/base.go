@@ -104,6 +104,7 @@ func (s *BaseServer) DealClient(c *conn.Conn, client *file.Client, addr string,
 	blackIPList := append([]string(nil), client.BlackIpList...)
 	cryptEnabled, compressEnabled := client.Cnf.Crypt, client.Cnf.Compress
 	clientRate, clientFlow := client.Rate, client.Flow
+	ipWhite := client.IpWhite
 	client.RUnlock()
 
 	// 全局连接数上限（阶段三 #4，max_global_conn=0 不限）
@@ -138,6 +139,12 @@ func (s *BaseServer) DealClient(c *conn.Conn, client *file.Client, addr string,
 	} else {
 		if f != nil {
 			f()
+		}
+		if cookieIsolationApplies(task, rb, ipWhite) {
+			// 同域名多隧道 Cookie 隔离：本服务端已终止 TLS，c.Conn 是明文 HTTP。
+			up := conn.GetConn(target, link.Crypt, link.Compress, clientRate, true)
+			serveCookieIsolatedHTTP(c.Conn, up, cookieIsoPrefix(task.Port), clientFlow, task)
+			return nil
 		}
 		conn.CopyWaitGroup(target, c.Conn, link.Crypt, link.Compress, clientRate, clientFlow, true, rb, task, host)
 	}
