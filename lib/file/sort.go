@@ -124,12 +124,16 @@ func clientSortSnapshot(c *Client) clientSortValues {
 func SortTunnels(list []*Tunnel, sortField, order string) {
 	if sortField == "" || len(list) < 2 {
 		if sortField == "" && len(list) > 1 {
-			// 默认：按客户端 ID 升序（同客户端排在一起），再按 Id 升序
+			// 默认：跟随客户端列表的手动顺序（Client.Sort 升序，同值 Client.Id 升序；
+			// 客户端列表拖动调整顺序后，这里看到的分组次序也跟着变），
+			// 同一客户端下按隧道 Id 升序。
 			sort.SliceStable(list, func(i, j int) bool {
 				a, b := tunnelSortSnapshot(list[i]), tunnelSortSnapshot(list[j])
-				ci, cj := a.clientID, b.clientID
-				if ci != cj {
-					return ci < cj
+				if a.clientSort != b.clientSort {
+					return a.clientSort < b.clientSort
+				}
+				if a.clientID != b.clientID {
+					return a.clientID < b.clientID
 				}
 				return a.id < b.id
 			})
@@ -169,7 +173,7 @@ func SortTunnels(list []*Tunnel, sortField, order string) {
 }
 
 type tunnelSortValues struct {
-	id, clientID, port                        int
+	id, clientID, clientSort, port            int
 	remark, verifyKey, mode, target, password string
 	status, runStatus, connected              bool
 }
@@ -193,6 +197,7 @@ func tunnelSortSnapshot(t *Tunnel) tunnelSortValues {
 	if client != nil {
 		client.RLock()
 		v.clientID = client.Id
+		v.clientSort = client.Sort
 		v.verifyKey = client.VerifyKey
 		v.connected = client.IsConnect
 		client.RUnlock()
