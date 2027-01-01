@@ -975,6 +975,7 @@ func mergeManagedClientFields(existing, reported *file.Client) {
 	defer existing.RUnlock()
 
 	reported.VerifyKey = existing.VerifyKey
+	reported.Sort = existing.Sort
 	reported.Status = existing.Status
 	reported.IsConnect = existing.IsConnect
 	reported.Addr = existing.Addr

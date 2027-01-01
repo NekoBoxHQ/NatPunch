@@ -61,6 +61,7 @@ type Config struct {
 type Client struct {
 	Cnf             *Config
 	Id              int        //id
+	Sort            int        // 手动排序（客户端列表拖动排序；越小越靠前，同值按 Id）
 	VerifyKey       string     //verify key
 	Addr            string     // client egress address as seen by server (RemoteAddr)
 	LocalAddr       string     // client private/LAN addresses reported by natpunch-client

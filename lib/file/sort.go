@@ -40,7 +40,15 @@ func lessString(a, b string, asc bool) bool {
 func SortClients(list []*Client, sortField, order string) {
 	if sortField == "" || len(list) < 2 {
 		if sortField == "" && len(list) > 1 {
-			sort.SliceStable(list, func(i, j int) bool { return list[i].Id < list[j].Id })
+			// 默认：先按手动排序值 Sort（客户端列表可上下拖动调整），同值按 Id 升序。
+			// 存量数据没有 Sort 字段 → 都是 0 → 行为与以前按 Id 升序完全一致。
+			sort.SliceStable(list, func(i, j int) bool {
+				a, b := clientSortSnapshot(list[i]), clientSortSnapshot(list[j])
+				if a.sort != b.sort {
+					return a.sort < b.sort
+				}
+				return a.id < b.id
+			})
 		}
 		return
 	}
@@ -78,6 +86,7 @@ func SortClients(list []*Client, sortField, order string) {
 
 type clientSortValues struct {
 	id                                          int
+	sort                                        int
 	rate                                        int64
 	inlet, outlet                               int64
 	remark, version, verifyKey, addr, localAddr string
@@ -91,6 +100,7 @@ func clientSortSnapshot(c *Client) clientSortValues {
 	c.RLock()
 	v := clientSortValues{
 		id:        c.Id,
+		sort:      c.Sort,
 		remark:    c.Remark,
 		version:   c.Version,
 		verifyKey: c.VerifyKey,

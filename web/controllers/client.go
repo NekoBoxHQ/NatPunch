@@ -1,6 +1,8 @@
 package controllers
 
 import (
+	"encoding/json"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -447,4 +449,35 @@ func (s *ClientController) Del() {
 	server.DelTunnelAndHostByClientId(id, false)
 	server.DelClientConnect(id)
 	s.AjaxOk("delete success")
+}
+
+// SaveOrder 保存客户端列表手动拖动后的顺序（仅管理员，POST，JSON body {"ids":[...]}）。
+// ids 是当前页看到的客户端（按新顺序）；服务端把客户端 Sort 重编后落盘。
+func (s *ClientController) SaveOrder() {
+	if !s.requirePOST() {
+		return
+	}
+	if admin, _ := s.GetSession("isAdmin").(bool); !admin {
+		s.Ctx.Output.SetStatus(403)
+		s.Data["json"] = map[string]interface{}{"code": 0, "msg": "forbidden"}
+		s.ServeJSON()
+		return
+	}
+	var q struct {
+		Ids []int `json:"ids"`
+	}
+	b, err := io.ReadAll(io.LimitReader(s.Ctx.Request.Body, 1<<20))
+	if err != nil || len(b) == 0 {
+		s.AjaxErr("empty body")
+		return
+	}
+	if err := json.Unmarshal(b, &q); err != nil || len(q.Ids) == 0 {
+		s.AjaxErr("bad request")
+		return
+	}
+	if err := file.GetDb().SaveClientOrder(q.Ids); err != nil {
+		s.AjaxErr("save failed: " + err.Error())
+		return
+	}
+	s.AjaxOk("saved")
 }

@@ -43,6 +43,25 @@
     </div>
 </div>
 
+<style>
+    /* 客户端列表：上下拖动调整顺序的把手 */
+    #page-wrapper .np-drag-handle {
+        display: inline-block;
+        cursor: grab;
+        color: #8b95a3;
+        padding: 4px 6px;
+        font-size: 14px;
+        line-height: 1;
+        letter-spacing: -2px;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: none;
+    }
+    #page-wrapper .np-drag-handle:hover { color: #1c84c6; }
+    #page-wrapper .np-drag-handle.np-drag-off { opacity: .25; cursor: not-allowed; }
+    #page-wrapper #table tbody tr.np-dragging { background: rgba(28, 132, 198, .16) !important; }
+</style>
+
 <script>
     // npEsc：拼 HTML 字符串前必须用。这些字段（Remark/WebUserName/Basic 账号密码）
     // **可能由客户端自报**（bridge 的 NEW_CONF 路径），原样拼进 detailFormatter 就是
@@ -82,13 +101,13 @@
         sidePagination: 'server',//服务器端分页
         pageNumber: 1,
         pageList: [5, 10, 20, 50],//分页步进值
-        detailView: true,
+        // 原来第一列的「+」行展开已去掉，那一列改成拖动排序把手（见 columns 的 sort_handle）
         smartDisplay: true, // 智能显示 pagination 和 cardview 等
-        onExpandRow: function () {$('body').setLang ('.detail-view');},
         onPostBody: function (data) {
             if ($(this)[0].locale != undefined ) $('body').setLang ('#table');
             // 行渲染完再上色：tunnelCounts 是随响应一起回来的，formatter 执行时还没拿到
             npMarkTunnelButtons();
+            npSyncDragHandles();
         },
         // 把「每个客户端有几条隧道、是否在线」存起来，onPostBody 里用
         responseHandler: function (res) {
@@ -101,31 +120,19 @@
             window.npClientOnline = online;
             return res;
         },
-        detailFormatter: function (index, row, element) {
-            return '<b langtag="word-maxconnections"></b>: ' + row.MaxConn + '&emsp;'
-                + '<b langtag="word-curconnections"></b>: ' + row.NowConn + '&emsp;'
-                + '<b langtag="word-flowlimit"></b>: ' + row.Flow.FlowLimit + 'MB&emsp;'
-                + '<b langtag="word-ratelimit"></b>: ' + row.RateLimit + 'Mbps&emsp;'
-                + '<b langtag="word-maxtunnels"></b>: ' + row.MaxTunnelNum + '&emsp;<br/><br/>'
-                + '<b langtag="word-webusername"></b>: ' + npEsc(row.WebUserName) + '&emsp;'
-                + '<b langtag="word-webpassword"></b>: ' + npEsc(row.WebPassword) + '&emsp;'
-                + '<b langtag="word-basicusername"></b>: ' + npEsc(row.Cnf.U) + '&emsp;'
-                + '<b langtag="word-basicpassword"></b>: ' + npEsc(row.Cnf.P) + '&emsp;<br/><br/>'
-                + '<b langtag="word-connectbyconfig"></b>: <span langtag="word-' + row.ConfigConnAllow + '"></span>&emsp;<br/><br/>'
-                + '<b langtag="word-ipwhite"></b>: ' + row.IpWhite + '&emsp;'
-                + '<b langtag="word-ipwhitepass"></b>: ' + npEsc(row.IpWhitePass) + '&emsp;<br/>'
-                + '<b langtag="word-ipwhitelist"></b>: ' + npEsc(row.IpWhiteList) + '&emsp;<br/>'
-                + '<b langtag="word-blackip"></b>: ' + npEsc(row.BlackIpList) + '&emsp;<br/><br/>'
-                + '<b langtag="word-createtime"></b>: ' + row.CreateTime + '&emsp;<br/>'
-                + '<b langtag="word-lastonlinetime"></b>: ' + row.LastOnlineTime + '&emsp;<br/>'
-                + '<b langtag="word-expiretime"></b>: ' + (row.ExpireTime || '<span langtag="info-unrestricted"></span>') + '&emsp;<br/><br/>'
-                + '<b langtag="word-quicklycommand"></b>: <span>' + encodeToBase64(npEsc(row.Remark) +'|'+'{{.ip}}:{{.p}}|' + row.VerifyKey + '|false')   + '</span>&emsp;<button class="copy btn btn-info btn-xs" onclick="copyCommand(this)" data-clipboard-text="">复制</button><br/>'
-                + '<b langtag="word-tlsquicklycommand"></b>: <span>' + encodeToBase64(npEsc(row.Remark) +'|'+'{{.ip}}:{{.tls_p}}|' + row.VerifyKey + '|true{{if .bridge_fingerprint}}|{{.bridge_fingerprint}}{{end}}')   + '</span>&emsp;<button class="copy btn btn-info btn-xs" onclick="copyCommand(this)" data-clipboard-text="">复制</button><br/>'
-                + '<b langtag="word-commandclient"></b>: ' + "<code>{{.clientCmd}} -server={{.ip}}:{{.p}} -vkey=" + npEsc(row.VerifyKey) + " -type=" +{{.bridgeType}} +"</code><button class=\"copy btn btn-info btn-xs\" onclick=\"copyCommand(this)\" data-clipboard-text=\"\">复制</button><br/>"
-                + '<b langtag="word-commandclient-tls"></b>: ' + "<code>{{.clientCmd}} -server={{.ip}}:{{.tls_p}} -vkey=" + npEsc(row.VerifyKey) + " -tls_enable=true{{if .bridge_fingerprint}} -tls_fingerprint={{.bridge_fingerprint}}{{end}}</code><button class=\"copy btn btn-info btn-xs\" onclick=\"copyCommand(this)\" data-clipboard-text=\"\">复制</button>"
-        },
         //表格的列
         columns: [
+            {
+                // 拖动排序把手：按住上下拖，调整这个客户端在列表里的位置（仅默认排序时可用）
+                field: 'sort_handle',
+                title: '',
+                align: 'center',
+                valign: 'middle',
+                width: '34px',
+                formatter: function () {
+                    return '<span class="np-drag-handle" title="按住上下拖，调整顺序">⋮⋮</span>';
+                }
+            },
             {
                 checkbox: true,
                 align: 'center',
@@ -370,6 +377,88 @@
             el.toggleClass('np-btn-online', (counts[id] || 0) > 0 && !!online[id]);
         });
     }
+
+    // ---------- 客户端列表：上下拖动调整位置 ----------
+    // 按住每行左侧的 ⋮⋮ 把手上下拖，行实时换位；松手后把新顺序 POST 到
+    // /client/saveorder（存到服务端 Clients[].Sort），再 refresh 列表。
+    // 只在默认（手动）顺序下可用：按其它列排序后看到的次序是临时的，拖动没意义。
+    var npCDragRow = null, npCDragOldIds = null;
+    function npClientTableSorted() {
+        try {
+            var o = $('#table').bootstrapTable('getOptions');
+            return !!(o && o.sortName);
+        } catch (e) { return false; }
+    }
+    function npSyncDragHandles() {
+        $('#table .np-drag-handle').toggleClass('np-drag-off', npClientTableSorted());
+    }
+    function npClientIdsFromDom() {
+        var data = $('#table').bootstrapTable('getData') || [];
+        var ids = [];
+        $('#table > tbody > tr[data-index]').each(function () {
+            var idx = parseInt($(this).attr('data-index'), 10);
+            if (data[idx] && data[idx].Id) { ids.push(data[idx].Id); }
+        });
+        return ids;
+    }
+    function npEndClientDrag(commit) {
+        if (!npCDragRow) { return; }
+        var row = npCDragRow;
+        npCDragRow = null;
+        $(row).removeClass('np-dragging');
+        $('body').css('cursor', '');
+        $(document).off('pointermove.npClientDrag');
+        $(document).off('pointerup.npClientDrag');
+        $(document).off('pointercancel.npClientDrag');
+        if (!commit) { $('#table').bootstrapTable('refresh'); return; }
+        var ids = npClientIdsFromDom();
+        var old = npCDragOldIds;
+        npCDragOldIds = null;
+        if (JSON.stringify(ids) === JSON.stringify(old)) { return; }
+        $.ajax({
+            url: '{{.web_base_url}}/client/saveorder',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ ids: ids }),
+            dataType: 'json'
+        }).done(function (res) {
+            if (res && res.status === 1) { toastr.success('顺序已保存'); }
+            else { toastr.error((res && res.msg) || '保存失败'); }
+            $('#table').bootstrapTable('refresh');
+        }).fail(function () {
+            toastr.error('保存失败');
+            $('#table').bootstrapTable('refresh');
+        });
+    }
+    $(document).on('pointerdown', '#table .np-drag-handle', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) { return; }
+        if (npClientTableSorted()) { toastr.info('当前按列排序，先点表头取消排序再拖动'); return; }
+        var tr = $(this).closest('tr')[0];
+        if (!tr) { return; }
+        e.preventDefault();
+        npCDragRow = tr;
+        npCDragOldIds = npClientIdsFromDom();
+        $(tr).addClass('np-dragging');
+        $('body').css('cursor', 'grabbing');
+        $(document).on('pointermove.npClientDrag', function (ev) {
+            if (!npCDragRow) { return; }
+            var tbody = npCDragRow.parentNode;
+            var rows = $('#table > tbody > tr[data-index]').toArray();
+            var before = null;
+            for (var i = 0; i < rows.length; i++) {
+                if (rows[i] === npCDragRow) { continue; }
+                var r = rows[i].getBoundingClientRect();
+                if (ev.clientY < r.top + r.height / 2) { before = rows[i]; break; }
+            }
+            if (before) {
+                if (npCDragRow.nextSibling !== before) { tbody.insertBefore(npCDragRow, before); }
+            } else if (tbody.lastElementChild !== npCDragRow) {
+                tbody.appendChild(npCDragRow);
+            }
+        });
+        $(document).on('pointerup.npClientDrag', function () { npEndClientDrag(true); });
+        $(document).on('pointercancel.npClientDrag', function () { npEndClientDrag(false); });
+    });
 
     var clipboard = new ClipboardJS('.copy, .deploy-copy');
 

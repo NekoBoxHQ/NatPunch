@@ -22,6 +22,7 @@ func TestMergeManagedClientFieldsPreservesServerPolicy(t *testing.T) {
 	existing.IpWhiteList = []string{"192.0.2.1"}
 	existing.BlackIpList = []string{"198.51.100.1"}
 	existing.Flow.SetLimit(100)
+	existing.Sort = 5 // 面板上拖动调整的顺序，不能被客户端上报冲掉
 
 	reported := file.NewClient("attacker-vkey", false, false)
 	reported.Id = 7
@@ -54,6 +55,9 @@ func TestMergeManagedClientFieldsPreservesServerPolicy(t *testing.T) {
 	}
 	if reported.Flow != existing.Flow {
 		t.Fatal("Flow pointer was replaced; traffic counters or quota history would be lost")
+	}
+	if reported.Sort != 5 {
+		t.Fatalf("Sort (manual order) was not preserved: got %d", reported.Sort)
 	}
 	if got := reported.IpWhiteList; len(got) != 1 || got[0] != "192.0.2.1" {
 		t.Fatalf("IpWhiteList = %#v", got)

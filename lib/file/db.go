@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 
@@ -64,6 +65,72 @@ func (s *DbUtils) GetClientList(start, length int, search, sortField, order stri
 	})
 	SortClients(all, sortField, order)
 	return paginateClients(all, start, length)
+}
+
+// SaveClientOrder 保存客户端列表拖动后的新顺序（ids 为当前页看到的一组客户端，按新顺序）。
+//
+// 全量客户端先按当前手动顺序（Sort 升序、同值 Id 升序）排好，把 ids 占的那些位置
+// 按 ids 给出的次序重新填入，再整体把 Sort 重编为位置序号。这样只调整当前页，
+// 其它页/其它客户端的相对位置不变。最后持久化 clients.json。
+func (s *DbUtils) SaveClientOrder(ids []int) error {
+	if len(ids) == 0 {
+		return errors.New("empty ids")
+	}
+	want := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		if id <= 0 || want[id] {
+			return errors.New("bad ids")
+		}
+		want[id] = true
+	}
+
+	type orderItem struct {
+		c    *Client
+		sort int
+		id   int
+	}
+	items := make([]orderItem, 0)
+	s.JsonDb.Clients.Range(func(_, v interface{}) bool {
+		c := v.(*Client)
+		c.RLock()
+		items = append(items, orderItem{c: c, sort: c.Sort, id: c.Id})
+		c.RUnlock()
+		return true
+	})
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].sort != items[j].sort {
+			return items[i].sort < items[j].sort
+		}
+		return items[i].id < items[j].id
+	})
+	byID := make(map[int]*Client, len(items))
+	for _, it := range items {
+		byID[it.id] = it.c
+	}
+	for _, id := range ids {
+		if _, ok := byID[id]; !ok {
+			return fmt.Errorf("client %d not found", id)
+		}
+	}
+	ordered := make([]*Client, 0, len(items))
+	next := 0
+	for _, it := range items {
+		if want[it.id] {
+			ordered = append(ordered, byID[ids[next]])
+			next++
+		} else {
+			ordered = append(ordered, it.c)
+		}
+	}
+	if next != len(ids) {
+		return errors.New("ids mismatch")
+	}
+	for i, c := range ordered {
+		c.Lock()
+		c.Sort = i
+		c.Unlock()
+	}
+	return s.JsonDb.StoreClientsToJsonFile()
 }
 
 func paginateClients(all []*Client, start, length int) ([]*Client, int) {
