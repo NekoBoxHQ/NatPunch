@@ -96,6 +96,22 @@
         background-color: #9CA3AF !important;
         color: #ffffff !important;
     }
+    /* 客户端 / 隧道列表的行高统一和表头一样（44px）。
+       原来 tbody td 上下各 8px，加上行内按钮的 line box，整行约 55.5px，
+       比 bootstrap-table 表头（约 43.6px）高出 12px，看着很松。
+       操作列图标按钮原来的上下 6px 也比状态框/隧道按钮的 5px 高 2px，这里一起抹平。 */
+    #page-wrapper .table > thead > tr > th {
+        height: 44px;
+    }
+    #page-wrapper .table > tbody > tr > td {
+        height: 44px;
+        padding-top: 1px;
+        padding-bottom: 1px;
+    }
+    #page-wrapper .table > tbody > tr > td .btn {
+        padding-top: 5px;
+        padding-bottom: 5px;
+    }
 </style>
 
 <style>
